@@ -7,7 +7,7 @@ const About = lazy(() => import('@/views/About'))
 const Explorer = lazy(() => import('@/views/Explorer'))
 
 export default () => (
-  <Suspense fallback={<></>}>
+  <Suspense fallback={<p className="status" role="status">[ 正在加载页面… ]</p>}>
     <Routes>
       <Route path="/" >
         <Route index element={<Home />} />

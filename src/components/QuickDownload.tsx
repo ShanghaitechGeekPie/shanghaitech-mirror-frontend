@@ -1,28 +1,18 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
-import Stack from '@mui/material/Stack'
-import Paper from '@mui/material/Paper'
-import Divider from '@mui/material/Divider'
-import Autocomplete from '@mui/material/Autocomplete'
-import List from '@mui/material/List'
-import ListItem from '@mui/material/ListItem'
-import ListItemText from '@mui/material/ListItemText'
-import TextField from '@mui/material/TextField'
-import Download from 'mdi-material-ui/Download'
 import Loading from '@/components/Loading'
 import LoadFailed from '@/components/LoadFailed'
+import { apiUrl, mirrorUrl } from '@/api'
 
 interface QuickDownloadItem {
-  display: string,
-  type: string,
+  display: string
+  type: string
   links: QuickDownloadLink[]
 }
 
 interface QuickDownloadLink {
-  name: string,
-  external: string,
+  name: string
+  external: string
   link: string
 }
 
@@ -38,7 +28,7 @@ export default () => {
   const { isLoading, isError, data } = useQuery({
     queryKey: ['quickDownloadData'],
     queryFn: async () => {
-      const url = `/api${import.meta.env.MIRROR_QUICKDOWNLOAD}`
+      const url = apiUrl(import.meta.env.MIRROR_QUICKDOWNLOAD)
       return fetch(url).then((res) => res.json())
     }
   }) as QuickDownloadQueryResult
@@ -46,43 +36,56 @@ export default () => {
   if (isLoading) return <Loading isInline />
   if (isError) return <LoadFailed isInline />
 
+  const items = Object.keys(data)
+  if (!items.length) return <p>暂无可下载的项目。</p>
+
+  const selectedKey = selection ?? items[0]
+  const selectedItem = data[selectedKey]
+
   return (
-    <Stack spacing={2}>
-      <Autocomplete
-        value={selection ?? Object.keys(data)[0]}
-        options={Object.keys(data)}
-        sx={{ width: '100%' }}
-        disableClearable
-        noOptionsText="No result"
-        onChange={(event, value) => { setSelection(value) }}
-        getOptionLabel={(item) => data[item].display}
-        renderInput={(params) => <TextField {...params} />}
-      />
-      <Paper variant="outlined" sx={{ backgroundColor: 'transparent' }}>
-        <List>
-          {data[selection ?? Object.keys(data)[0]].links.map((item, key) => (
-            <Box key={item.link}>
-              {Boolean(key) && <Divider />}
-              <ListItem
-                secondaryAction={
-                  <Button
-                    variant="outlined"
-                    startIcon={<Download />}
-                    rel="noopener"
+    <div>
+      <div className="field-row">
+        <label htmlFor="quick-download-select">选择下载项目：</label>
+        <select
+          id="quick-download-select"
+          value={selectedKey}
+          onChange={(event) => { setSelection(event.target.value) }}
+        >
+          {items.map((key) => (
+            <option key={key} value={key}>{data[key].display}</option>
+          ))}
+        </select>
+      </div>
+      <div className="table-scroll">
+        <table className="plain-table">
+          <thead>
+            <tr>
+              <th scope="col">资源</th>
+              <th scope="col">下载</th>
+            </tr>
+          </thead>
+          <tbody>
+            {selectedItem.links.map((item) => (
+              <tr key={item.link}>
+                <td>
+                  {item.name}
+                  {item.external && <div className="meta">{item.external}</div>}
+                </td>
+                <td>
+                  <a
+                    className="win95-button"
+                    href={mirrorUrl(item.link)}
                     target="_blank"
-                    href={item.link}
-                    sx={{ minWidth: '96px', marginLeft: 1 }}
+                    rel="noopener noreferrer"
                   >
                     下载
-                  </Button>
-                }
-              >
-                <ListItemText primary={item.name} secondary={item.external} />
-              </ListItem>
-            </Box>
-          ))}
-        </List>
-      </Paper>
-    </Stack>
+                  </a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
 }

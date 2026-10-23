@@ -1,129 +1,104 @@
-import { Link as RouterLink } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { format } from 'timeago.js'
 import { useQuery } from '@tanstack/react-query'
-import Container from '@mui/material/Container'
-import Grid from '@mui/material/Grid'
-import Stack from '@mui/material/Stack'
-import Paper from '@mui/material/Paper'
-import Chip from '@mui/material/Chip'
-import Link from '@mui/material/Link'
-import IconButton from '@mui/material/IconButton'
-import Check from 'mdi-material-ui/Check'
-import Sync from 'mdi-material-ui/Sync'
-import Close from 'mdi-material-ui/Close'
-import HelpCircle from 'mdi-material-ui/HelpCircle'
 import Loading from '@/components/Loading'
 import LoadFailed from '@/components/LoadFailed'
-import VirtualizedTable from '@/components/VirtualizedTable'
-import Title from '@/components/HomeTitle'
+import DataTable from '@/components/DataTable'
 import Tools from '@/components/HomeTools'
 import Links from '@/components/HomeLinks'
 import helpConfig from '@/assets/metadata/help.json'
+import { apiUrl } from '@/api'
 
 interface MirrorWorkerStatus {
-  Result: boolean,
-  LastFinished: string,
+  Result: boolean
+  LastFinished: string
   Idle: boolean
 }
 
 interface MirrorSummary {
-  Running: boolean,
+  Running: boolean
   WorkerStatus: Record<string, MirrorWorkerStatus>
 }
 
 type HomeMirrorItem = {
-  name: React.JSX.Element,
-  update: string,
+  name: React.JSX.Element
+  update: string
   status: React.JSX.Element
 }
 
 interface HomeMirrorList {
-  isLoading: boolean,
-  isError: boolean,
+  isLoading: boolean
+  isError: boolean
   data: HomeMirrorItem[]
 }
 
-const MirrorNameWithHelp = ({ name }: { name: string }) => (
-  <>
-    <Link
-      component={RouterLink}
-      sx={{ fontWeight: 'medium' }}
-      underline="none"
-      to={`${name}/`}
-    >
-      {name}
-    </Link>
-    {Object.hasOwn(helpConfig, name) &&
-      <IconButton
-        component={RouterLink}
-        color="primary"
-        size="small"
-        to={`/help/${name}`}
-        title={`Help for ${name}`}
-        sx={{ padding: 0, marginLeft: '4px' }}
-      >
-        <HelpCircle sx={{ fontSize: 16 }} />
-      </IconButton>
-    }
-  </>
+const MirrorName = ({ name }: { name: string }) => (
+  <span>
+    <Link to={`/${name}/`}>{name}</Link>
+    {Object.hasOwn(helpConfig, name) && (
+      <Link className="inline-help" to={`/help/${name}`} title={`${name} 使用帮助`}>
+        [帮助]
+      </Link>
+    )}
+  </span>
 )
 
-const StatusChip = ({ idle, success }: { idle: boolean, success: boolean }) => {
-  enum Status { Idle, Success, Fail }
-  interface SyncStatusMeta {
-    icon: React.JSX.Element,
-    label: string,
-    color: 'info' | 'success' | 'warning'
-  }
-  const syncStatusMeta = {
-    [Status.Idle]: { icon: <Sync />, label: '正在同步', color: 'info' },
-    [Status.Success]: { icon: <Check />, label: '同步成功', color: 'success' },
-    [Status.Fail]: { icon: <Close />, label: '同步失败', color: 'warning' }
-  } as Record<Status, SyncStatusMeta>
-  const status = idle ? (success ? Status.Success : Status.Fail) : Status.Idle
-  const { icon, label, color } = syncStatusMeta[status]
-  return <Chip icon={icon} label={label} size="small" color={color} />
+const Status = ({ idle, success }: { idle: boolean, success: boolean }) => {
+  if (!idle) return <span className="status-sync">[同步中]</span>
+  return success ?
+    <span className="status-ok">[同步成功]</span> :
+    <span className="status-fail">[同步失败]</span>
 }
 
 export default () => {
   const { isLoading, isError, data } = useQuery({
     queryKey: ['summaryData'],
     queryFn: async () => {
-      const response = await fetch(`/api${import.meta.env.MIRROR_SUMMARY}`)
+      const response = await fetch(apiUrl(import.meta.env.MIRROR_SUMMARY))
       const summary = await response.json() as MirrorSummary
 
       return Object.entries(summary.WorkerStatus).map(([key, value]) => ({
-        name: <MirrorNameWithHelp name={key} />,
+        name: <MirrorName name={key} />,
         update: format(value.LastFinished, 'zh_CN'),
-        status: <StatusChip idle={value.Idle} success={value.Result} />
+        status: <Status idle={value.Idle} success={value.Result} />
       }))
     }
   }) as HomeMirrorList
 
   return (
-    <Container maxWidth="lg">
-      <Title />
-      <Grid container spacing={4}>
-        <Grid size={{ xs: 12, md: 8 }}>
-          {isLoading ? <Loading /> :
-            (isError ? <LoadFailed /> :
-              <Paper elevation={3}>
-                <VirtualizedTable data={data} columns={[
-                  { label: '名称', dataKey: 'name', align: 'left' },
-                  { label: '上次同步', dataKey: 'update', align: 'center' },
-                  { label: '状态', dataKey: 'status', align: 'right' }
-                ]} />
-              </Paper>
-            )
-          }
-        </Grid>
-        <Grid size={{ xs: 12, md: 4 }}>
-          <Stack spacing={4}>
-            <Tools />
-            <Links />
-          </Stack>
-        </Grid>
-      </Grid>
-    </Container>
+    <>
+      <div className="page-intro">
+        <p className="ftp-path">Index of /</p>
+        <h1>抽风、龟速、复古的镜像服务</h1>
+        <p className="meta">托管于华东教育网边缘节点张江理工学院</p>
+      </div>
+      <section>
+        <h2>镜像状态</h2>
+        {isLoading ? <Loading /> : (
+          isError ? <LoadFailed /> : (
+            <>
+              <p className="meta">共 {data.length} 个镜像。状态由镜像站同步任务提供。</p>
+              <DataTable
+                label="镜像同步状态"
+                data={data}
+                columns={[
+                  { label: '名称', dataKey: 'name', align: 'left', flexGrow: 3 },
+                  { label: '上次同步', dataKey: 'update', align: 'center', flexGrow: 2 },
+                  { label: '状态', dataKey: 'status', align: 'right', flexGrow: 2 }
+                ]}
+              />
+            </>
+          )
+        )}
+      </section>
+      <section>
+        <h2>工具</h2>
+        <Tools />
+      </section>
+      <section>
+        <h2>相关链接</h2>
+        <Links />
+      </section>
+    </>
   )
 }
