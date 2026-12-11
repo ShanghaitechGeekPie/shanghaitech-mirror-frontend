@@ -1,0 +1,8 @@
+onlyBuiltDependencies:
+  - esbuild
+
+ignoredBuiltDependencies:
+  - lefthook
+
+patchedDependencies:
+  liquid-glass-surfaces@0.1.0-rc.2: patches/liquid-glass-surfaces@0.1.0-rc.2.patch

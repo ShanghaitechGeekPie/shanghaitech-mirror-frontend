@@ -1,134 +1,70 @@
-import { useEffect, useState } from 'react'
-import Grid from '@mui/material/Grid'
-import Box from '@mui/material/Box'
-import Alert from '@mui/material/Alert'
-import Autocomplete from '@mui/material/Autocomplete'
-import TextField from '@mui/material/TextField'
-import FormControl from '@mui/material/FormControl'
-import FormControlLabel from '@mui/material/FormControlLabel'
-import Checkbox from '@mui/material/Checkbox'
-import MenuItem from '@mui/material/MenuItem'
-import InputLabel from '@mui/material/InputLabel'
-import Select from '@mui/material/Select'
-import MarkdownIt from 'markdown-it'
-import MarkdownItPrism from 'markdown-it-prism'
+import { useState } from 'react'
 import _distributionsData from '@/assets/metadata/repository.json'
-import '@/styles/markdown/prism.css'
-import '@/styles/markdown/common.css'
 
 interface DistributionInfo {
   name: string
-  seperated: boolean,
-  versions: string[],
+  seperated: boolean
+  versions: string[]
 }
 
-const debSrcInfoDistributions = ['debian', 'kali', 'ubuntu']
 const distributionsData: Record<string, DistributionInfo> = _distributionsData
+const templates = import.meta.glob<string>('/src/contents/repository/**/*.template', {
+  query: '?raw', import: 'default', eager: true
+})
+const debSrcInfoDistributions = ['debian', 'kali', 'ubuntu']
 
-const metaGlob = Object.entries(import.meta.glob(
-  '@/contents/repository/*.template',
-  { query: '?raw', import: 'default', eager: true }
-))
-
-const seperatedMetaGlob = Object.entries(import.meta.glob(
-  '@/contents/repository/*/*.template',
-  { query: '?raw', import: 'default', eager: true }
-))
-
-const parser = new MarkdownIt()
-parser.use(MarkdownItPrism)
-
-export default () => {
-  const [selectedDistribution, setSelectedDistribution] = useState('archlinux')
-  const [allVersions, setAllVersions] = useState(['rolling'])
-  const [selectedVersion, setSelectedVersion] = useState('rolling')
+export default function Configuration({ query }: { query: string }) {
+  const [selection, setSelection] = useState({ distribution: 'archlinux', version: 'rolling' })
   const [enableHTTPS, setEnableHTTPS] = useState(true)
-  const [templateText, setTemplateText] = useState('')
-  const shouldShowDebSrcInfo = debSrcInfoDistributions.includes(selectedDistribution)
+  const distributions = Object.entries(distributionsData).map(([key, info]) => ({
+    key,
+    name: info.name,
+    versions: info.versions.filter(version => (key + ' ' + info.name + ' ' + version).toLowerCase().includes(query))
+  })).filter(info => info.versions.length)
+  const selected = distributions.find(info => info.key === selection.distribution) ?? distributions[0]
+  if (!selected) return <p className="tool-empty">没有匹配的发行版或版本。</p>
 
-  const handleDistribution = (distribution: string) => {
-    setSelectedDistribution(distribution)
-    setAllVersions(distributionsData[distribution].versions)
-    setSelectedVersion(distributionsData[distribution].versions[0])
-  }
-
-  useEffect(() => {
-    const constructTemplate = () => {
-      const { seperated } = distributionsData[selectedDistribution]
-      const templatePath = seperated ?
-        `${selectedDistribution}/${selectedVersion}.template` :
-        `${selectedDistribution}.template`
-
-      const template = (seperated ? seperatedMetaGlob : metaGlob)
-        .find(([key]) => key.endsWith(templatePath))![1] as string
-
-      return template
-        .replace(/{{ PROTOCOL }}/g, enableHTTPS ? 'https' : 'http')
-        .replace(/{{ VERSION }}/g, selectedVersion)
-        .replace(/{{ URL }}/g, import.meta.env.MIRROR_DOMAIN)
-    }
-    setTemplateText(constructTemplate())
-  }, [selectedDistribution, selectedVersion, enableHTTPS])
+  const version = selected.key === selection.distribution && selected.versions.includes(selection.version) ?
+    selection.version : selected.versions[0]
+  const path = distributionsData[selected.key].seperated ? selected.key + '/' + version : selected.key
+  const content = templates['/src/contents/repository/' + path + '.template']
+    .replaceAll('{{ PROTOCOL }}', enableHTTPS ? 'https' : 'http')
+    .replaceAll('{{ VERSION }}', version)
+    .replaceAll('{{ URL }}', import.meta.env.MIRROR_DOMAIN)
 
   return (
-    <Grid container spacing={2}>
-      <Grid size={{ xs: 12, sm: 6 }}>
-        <Autocomplete
-          value={selectedDistribution}
-          options={Object.keys(distributionsData)}
-          disableClearable
-          noOptionsText="No such distribution"
-          onChange={(event, value) => { handleDistribution(value) }}
-          getOptionLabel={(distribution) => distributionsData[distribution].name}
-          renderInput={(params) => <TextField {...params} label="发行版" />}
-        />
-      </Grid>
-      <Grid size={{ xs: 7, sm: 4 }}>
-        <FormControl fullWidth>
-          <InputLabel>版本</InputLabel>
-          <Select
-            label="版本"
-            value={selectedVersion}
-            MenuProps={{ PaperProps: { style: { maxHeight: 300 } } }}
-            onChange={(event) => { setSelectedVersion(event.target.value) }}
-          >
-            {allVersions.map((version) => (
-              <MenuItem key={version} value={version}>{version}</MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-      </Grid>
-      <Grid size={{ xs: 5, sm: 2 }}>
-        <FormControlLabel
-          checked={enableHTTPS}
-          onChange={(event, value) => { setEnableHTTPS(value) }}
-          sx={{ marginTop: 1 }}
-          control={<Checkbox />}
-          label="HTTPS"
-        />
-      </Grid>
-      {shouldShowDebSrcInfo &&
-        <Grid size={12}>
-          <Alert variant="filled" severity="info">源码库默认被禁用以提高同步速度，您可以取消注释以启用之！</Alert>
-        </Grid>
-      }
-      <Grid size={12}>
-        {/* Word break on mobile screen to enhance reading experience */}
-        <Box
-          sx={
-            (theme) => ({
-              [theme.breakpoints.down('lg')]: {
-                code: {
-                  whiteSpace: 'pre-wrap !important',
-                  wordBreak: 'break-all'
-                }
-              }
-            })
-          }
-          className="markdown-body"
-          dangerouslySetInnerHTML={{ __html: parser.render('```\n' + templateText + '\n```') }}
-        />
-      </Grid>
-    </Grid>
+    <ul className="tool-list" aria-label="发行版">
+      {distributions.map(info => (
+        <li key={info.key}>
+          <label className="tool-row tool-distribution">
+            <input type="radio" name="tool-distribution" value={info.key} checked={selected.key === info.key}
+              onChange={() => setSelection({ distribution: info.key, version: info.versions[0] })} />
+            <span>{info.name}</span>
+            {selected.key === info.key && <span className="tool-check" aria-hidden="true" />}
+          </label>
+          {selected.key === info.key && (
+            <div className="tool-config-detail">
+              <div className="tool-controls">
+                <label>版本
+                  <select value={version} onChange={event => {
+                    setSelection({ distribution: info.key, version: event.target.value })
+                  }}>
+                    {info.versions.map(name => <option key={name}>{name}</option>)}
+                  </select>
+                </label>
+                <label className="tool-https">
+                  <input type="checkbox" checked={enableHTTPS}
+                    onChange={event => setEnableHTTPS(event.target.checked)} /> HTTPS
+                </label>
+              </div>
+              <pre className="tool-config" aria-label="配置内容"><code>{content}</code></pre>
+              {debSrcInfoDistributions.includes(info.key) && (
+                <p className="tool-note">源码库默认被禁用以提高同步速度，您可以取消注释以启用之！</p>
+              )}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }

@@ -1,0 +1,223 @@
+diff --git a/dist/glass/ios27.js b/dist/glass/ios27.js
+--- a/dist/glass/ios27.js
++++ b/dist/glass/ios27.js
+@@ -13,19 +13,19 @@
+     layer.style.cssText = 'display:block;position:relative;width:100%;height:100%;pointer-events:none';
+     layer.setAttribute('aria-hidden', 'true');
+     const root = layer.attachShadow({ mode: 'open' });
+-    root.innerHTML = `<style>
+-    .lens, canvas { position:absolute; pointer-events:none }
+-    .lens { inset:0; border-radius:999px; background:rgb(255 255 255 / var(--glass-tint-opacity,.47));
+-      backdrop-filter:blur(var(--glass-blur,.65px)) }
+-    @supports (backdrop-filter:url(#lens-map)) {
+-      .lens { backdrop-filter:blur(var(--glass-blur,.65px)) url(#lens-map) }
+-    }
+-    svg { position:absolute; width:0; height:0 }
+-  </style>
+-  <svg xmlns="${svgNS}" aria-hidden="true"><filter id="lens-map" x="0" y="0"
+-    filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+-    <feImage x="0" y="0" preserveAspectRatio="none" result="map"/>
+-    <feDisplacementMap in="SourceGraphic" in2="map" xChannelSelector="R" yChannelSelector="G"/>
++    root.innerHTML = `<style>
++    .lens, canvas { position:absolute; pointer-events:none }
++    .lens { inset:0; border-radius:999px; background:rgb(255 255 255 / var(--glass-tint-opacity,.47));
++      backdrop-filter:blur(var(--glass-blur,.65px)) }
++    @supports (backdrop-filter:url(#lens-map)) {
++      .lens { backdrop-filter:blur(var(--glass-blur,.65px)) url(#lens-map) }
++    }
++    svg { position:absolute; width:0; height:0 }
++  </style>
++  <svg xmlns="${svgNS}" aria-hidden="true"><filter id="lens-map" x="0" y="0"
++    filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
++    <feImage x="0" y="0" preserveAspectRatio="none" result="map"/>
++    <feDisplacementMap in="SourceGraphic" in2="map" xChannelSelector="R" yChannelSelector="G"/>
+   </filter></svg><div class="lens"></div>`;
+     const lens = root.querySelector('.lens');
+     const filter = root.querySelector('filter');
+@@ -47,24 +47,7 @@
+         const density = Math.min(3, Math.max(2, Math.ceil(window.devicePixelRatio || 1)));
+         const pad = lightingCanvas ? padding : 0;
+         const field = shapeField(width, height, radius, lightingCanvas ? 50 : bevel, density, pad);
+-        const canvas = document.createElement('canvas');
+-        canvas.width = Math.max(1, field.W - 2 * pad * density);
+-        canvas.height = Math.max(1, field.H - 2 * pad * density);
+-        const ctx = canvas.getContext('2d');
+-        const pixels = ctx.createImageData(canvas.width, canvas.height);
+-        for (let y = 0; y < canvas.height; y++) {
+-            for (let x = 0; x < canvas.width; x++) {
+-                const i = (y + pad * density) * field.W + x + pad * density;
+-                const t = 1 - Math.min(1, Math.max(0, field.dist[i] / bevel));
+-                const bend = 127 * (1 - Math.sqrt(1 - t * t));
+-                const p = (y * canvas.width + x) * 4;
+-                pixels.data[p] = 128 - bend * field.nx[i];
+-                pixels.data[p + 1] = 128 - bend * field.ny[i];
+-                pixels.data[p + 2] = 128;
+-                pixels.data[p + 3] = 255;
+-            }
+-        }
+-        ctx.putImageData(pixels, 0, 0);
++        const canvas = displacementBitmap(field, pad);
+         for (const node of [filter, map]) {
+             node.setAttribute('width', String(width));
+             node.setAttribute('height', String(height));
+@@ -78,6 +61,28 @@
+     const observer = new ResizeObserver(([entry]) => resize(entry.contentRect.width, entry.contentRect.height));
+     observer.observe(layer);
+     return { setRefractionAmount, destroy() { observer.disconnect(); layer.remove(); } };
++}
++function displacementBitmap(field, pad) {
++    const density = field.res;
++    const canvas = document.createElement('canvas');
++    canvas.width = Math.max(1, field.W - 2 * pad * density);
++    canvas.height = Math.max(1, field.H - 2 * pad * density);
++    const ctx = canvas.getContext('2d');
++    const pixels = ctx.createImageData(canvas.width, canvas.height);
++    for (let y = 0; y < canvas.height; y++) {
++        for (let x = 0; x < canvas.width; x++) {
++            const i = (y + pad * density) * field.W + x + pad * density;
++            const t = 1 - Math.min(1, Math.max(0, field.dist[i] / bevel));
++            const bend = 127 * (1 - Math.sqrt(1 - t * t));
++            const p = (y * canvas.width + x) * 4;
++            pixels.data[p] = 128 - bend * field.nx[i];
++            pixels.data[p + 1] = 128 - bend * field.ny[i];
++            pixels.data[p + 2] = 128;
++            pixels.data[p + 3] = 255;
++        }
++    }
++    ctx.putImageData(pixels, 0, 0);
++    return canvas;
+ }
+ // Resting iOS 27 profile fitted to the white and light-gray device references.
+ // The black shoulder, additive white reflection and outside contour share one
+@@ -115,3 +120,114 @@
+     }
+     ctx.putImageData(image, 0, 0);
+ }
++// Only the straight spans grow. Bake the same normal map and lighting as the
++// capsule once, then stretch those spans without stretching any corner.
++function panelTile(radius, w, h, density) {
++    const field = shapeField(w, h, radius, 32, density, padding);
++    const map = displacementBitmap(field, padding);
++    const light = document.createElement('canvas');
++    drawLighting(light, w, h, field);
++    const x = Math.floor((w - 1) / 2);
++    const y = Math.floor((h - 1) / 2);
++    const xs = [0, x, w - x, w];
++    const ys = [0, y, h - y, h];
++    const bitmaps = [];
++    const part = document.createElement('canvas');
++    for (let row = 0; row < 3; row++) {
++        for (let col = 0; col < 3; col++) {
++            part.width = Math.max(1, (xs[col + 1] - xs[col]) * density);
++            part.height = Math.max(1, (ys[row + 1] - ys[row]) * density);
++            part.getContext('2d').drawImage(map, -xs[col] * density, -ys[row] * density);
++            bitmaps.push(part.toDataURL());
++        }
++    }
++    return { x, y, bitmaps, lighting: light.toDataURL() };
++}
++let lastTile;
++let nextPanelId = 0;
++/** A resizable iOS 27 panel. The white veil uses --glass-tint-opacity. */
++export function createGlassPanel(host, { cornerRadius, refractionAmount = 24 }) {
++    if (!Number.isFinite(cornerRadius) || cornerRadius < 0)
++        throw new RangeError('Expected non-negative cornerRadius');
++    if (!Number.isFinite(refractionAmount) || refractionAmount < 0)
++        throw new RangeError('Expected non-negative refraction');
++    const id = 'lgs-panel-' + ++nextPanelId;
++    const layer = document.createElement('div');
++    layer.setAttribute('aria-hidden', 'true');
++    layer.style.cssText = 'position:relative;width:100%;height:100%;pointer-events:none';
++    const bitmapElements = Array.from({ length: 9 }, (_, i) => '<feImage preserveAspectRatio="none" result="tile' + i + '"/>');
++    layer.innerHTML = '<svg aria-hidden="true" width="0" height="0" style="position:absolute"><filter id="' + id +
++        '" x="0" y="0" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">' + bitmapElements.join('') +
++        '<feMerge result="map">' + bitmapElements.map((_, i) => '<feMergeNode in="tile' + i + '"/>').join('') +
++        '</feMerge><feDisplacementMap in="SourceGraphic" in2="map" xChannelSelector="R" yChannelSelector="G" scale="' +
++        (2 * refractionAmount) + '"/></filter></svg>';
++    const filter = layer.querySelector('filter');
++    const images = Array.from(filter.querySelectorAll('feImage'));
++    const lens = document.createElement('div');
++    lens.style.cssText = 'position:absolute;inset:0;background:rgb(255 255 255 / var(--glass-tint-opacity,.47))';
++    lens.style.backdropFilter = 'url(#' + id + ')';
++    const light = document.createElement('div');
++    light.style.cssText = 'position:absolute;inset:-' + padding + 'px;border:solid transparent;box-sizing:border-box';
++    layer.append(lens, light);
++    host.append(layer);
++    let currentTile;
++    function resize(width, height) {
++        if (width < 1 || height < 1)
++            return;
++        const radius = Math.min(cornerRadius, width / 2, height / 2);
++        const side = 2 * Math.ceil(Math.max(32, 5 * radius / 3 + bevel)) + 1;
++        const w = Math.min(side, Math.floor(width));
++        const h = Math.min(side, Math.floor(height));
++        // Desktop zoom changes DPR; pinch zoom changes the visual viewport scale.
++        // Integer slices keep adjoining tiles on the same bitmap pixel boundary.
++        const scale = (window.devicePixelRatio || 1) * (window.visualViewport?.scale || 1);
++        const maxDensity = Math.max(1, Math.floor(2048 / (Math.max(w, h) + 2 * padding)));
++        const density = Math.min(maxDensity, Math.max(1, Math.ceil(scale)));
++        const key = [radius, w, h, density].join('/');
++        if (lastTile?.key !== key)
++            lastTile = { key, tile: panelTile(radius, w, h, density) };
++        const tile = lastTile.tile;
++        if (currentTile !== tile) {
++            currentTile = tile;
++            images.forEach((image, i) => image.setAttribute('href', tile.bitmaps[i]));
++            const y = tile.y + padding, x = tile.x + padding;
++            light.style.borderWidth = y + 'px ' + x + 'px';
++            light.style.borderImage = 'url("' + tile.lighting + '") ' + y * density + ' ' + x * density + ' fill / 1 / 0 stretch';
++        }
++        lens.style.clipPath = 'path("' + getSvgPath({ width, height, cornerRadius: radius }) + '")';
++        filter.setAttribute('width', String(width));
++        filter.setAttribute('height', String(height));
++        const xs = [0, tile.x, width - tile.x, width], ys = [0, tile.y, height - tile.y, height];
++        images.forEach((image, i) => {
++            const x = i % 3, y = Math.floor(i / 3);
++            image.setAttribute('x', String(xs[x]));
++            image.setAttribute('y', String(ys[y]));
++            image.setAttribute('width', String(xs[x + 1] - xs[x]));
++            image.setAttribute('height', String(ys[y + 1] - ys[y]));
++        });
++    }
++    let width = layer.clientWidth, height = layer.clientHeight;
++    const refresh = () => resize(width, height);
++    const observer = new ResizeObserver(([entry]) => {
++        width = entry.contentRect.width;
++        height = entry.contentRect.height;
++        refresh();
++    });
++    const resolutionQuery = () => matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)');
++    let resolution = resolutionQuery();
++    function onResolutionChange() {
++        resolution = resolutionQuery();
++        resolution.addEventListener('change', onResolutionChange, { once: true });
++        refresh();
++    }
++    resolution.addEventListener('change', onResolutionChange, { once: true });
++    window.visualViewport?.addEventListener('resize', refresh);
++    refresh();
++    observer.observe(layer);
++    return { destroy() {
++            observer.disconnect();
++            resolution.removeEventListener('change', onResolutionChange);
++            window.visualViewport?.removeEventListener('resize', refresh);
++            layer.remove();
++        } };
++}
+diff --git a/dist/glass/ios27.d.ts b/dist/glass/ios27.d.ts
+--- a/dist/glass/ios27.d.ts
++++ b/dist/glass/ios27.d.ts
+@@ -13,3 +13,13 @@
+     setRefractionAmount: (amount: number) => void;
+     destroy(): void;
+ };
++export interface GlassPanelOptions {
++    /** Continuous corner radius in CSS pixels. */
++    cornerRadius: number;
++    /** Maximum displacement at the rim, in CSS pixels. Defaults to 24. */
++    refractionAmount?: number;
++}
++/** A resizable iOS 27 panel. The white veil uses --glass-tint-opacity. */
++export declare function createGlassPanel(host: HTMLElement, { cornerRadius, refractionAmount }: GlassPanelOptions): {
++    destroy(): void;
++};

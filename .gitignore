@@ -22,3 +22,8 @@ yarn-error.log*
 
 # Vite local env
 *.local
+
+# Vercel
+/.vercel
+.vercel
+.env*
