@@ -81,7 +81,7 @@ const inlineHtmlAssetsPlugin = (): Plugin => ({
     html = html.replace(/<link\b[^>]*rel="modulepreload"[^>]*>/g, '')
     html = html.replace(/<link\b[^>]*rel="stylesheet"[^>]*>/g, (tag) => {
       const href = /href="([^"]+)"/.exec(tag)?.[1]
-      if (!href) return tag
+      if (!href || /^(?:[\w+.-]+:|\/\/)/.test(href)) return tag
       const file = resolve(distDirectory, href.replace(/^\//, ''))
       inlinedFiles.push(file)
       return `<style>${readFileSync(file, 'utf8').replace(/<\/style/gi, '<\\/style')}</style>`

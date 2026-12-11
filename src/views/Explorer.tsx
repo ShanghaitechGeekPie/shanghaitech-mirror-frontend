@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
+import ExplorerSearch from '@/components/ExplorerSearch'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
 import { format as formatTimeAgo } from 'timeago.js'
@@ -40,9 +42,14 @@ const NameLink = ({ basePath, name, type }: { basePath: string, name: string, ty
   )
 }
 
-export default () => {
-  const location = useLocation()
-  const pathnameSplit = location.pathname.split('/').filter((value) => value)
+export default function Explorer() {
+  const { pathname } = useLocation()
+  return <DirectoryListing key={pathname} pathname={pathname} />
+}
+
+const DirectoryListing = ({ pathname }: { pathname: string }) => {
+  const pathnameSplit = pathname.split('/').filter(Boolean)
+  const results = useRef<HTMLDivElement>(null)
 
   const [searchText, setSearchText] = useState('')
   const [debouncedSearchText, setDebouncedSearchText] = useState('')
@@ -50,9 +57,9 @@ export default () => {
   const [regExpMode, setRegExpMode] = useState(false)
 
   const { isLoading, isError, data } = useQuery<ExplorerDataItem[]>({
-    queryKey: ['explorerData', location.pathname],
+    queryKey: ['explorerData', pathname],
     queryFn: async () => {
-      const url = apiUrl(`${import.meta.env.MIRROR_EXPLORER_PREFIX}${location.pathname}`)
+      const url = apiUrl(`${import.meta.env.MIRROR_EXPLORER_PREFIX}${pathname}`)
       const response = await fetch(url)
       if (!response.ok) throw new Error(`Explorer request failed: ${response.status}`)
       return response.json()
@@ -86,10 +93,32 @@ export default () => {
   }, [data, debouncedSearchText, caseSensitive, regExpMode])
 
   const rows = useMemo<ExplorerPageItem[]>(() => filtered.items.map((value) => ({
-    name: <NameLink basePath={location.pathname} name={value.name} type={value.type} />,
+    name: <NameLink basePath={pathname} name={value.name} type={value.type} />,
     update: formatTimeAgo(new Date(value.mtime).getTime(), 'zh_CN'),
     size: value.type === 'directory' ? '-' : formatFileSize(value.size ?? 0)
-  })), [filtered.items, location.pathname])
+  })), [filtered.items, pathname])
+
+  const fileLinks = () =>
+    Array.from(results.current?.querySelectorAll<HTMLAnchorElement>('tbody td:first-child a') ?? [])
+
+  const focusResult = (last: boolean) => {
+    if (searchText !== debouncedSearchText) flushSync(() => setDebouncedSearchText(searchText))
+    if (document.getElementById('explorer-search')?.getAttribute('aria-invalid') === 'true') return
+    fileLinks().at(last ? -1 : 0)?.focus()
+  }
+
+  const moveResult = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    const links = fileLinks()
+    const index = links.indexOf(event.target as HTMLAnchorElement)
+    if (index === -1) return
+    event.preventDefault()
+    if (index === 0 && event.key === 'ArrowUp') {
+      const field = document.getElementById('explorer-search')
+      if (field?.dataset.phase === 'CAPSULE') field.focus()
+      else document.querySelector<HTMLButtonElement>('.directory-find-trigger')?.focus()
+    } else links[index + (event.key === 'ArrowDown' ? 1 : -1)]?.focus()
+  }
 
   return (
     <>
@@ -98,30 +127,13 @@ export default () => {
         <p className="meta">浏览镜像站的文件目录。</p>
       </div>
       <section>
-        <p className="breadcrumb">
-          <span>位置：</span>
-          <Link to="/">根目录</Link>
-          {pathnameSplit.map((value, index) => {
-            const path = `/${pathnameSplit.slice(0, index + 1).join('/')}/`
-            return (
-              <span key={path}>
-                <span className="sep"> / </span>
-                {index === pathnameSplit.length - 1 ? value : <Link to={path}>{value}</Link>}
-              </span>
-            )
-          })}
-        </p>
         <div className="search-row">
-          <label htmlFor="explorer-search">搜索：</label>
-          <input
-            id="explorer-search"
-            type="search"
+          <ExplorerSearch
             value={searchText}
             disabled={isLoading || isError}
-            placeholder="输入关键词或正则表达式"
-            aria-invalid={filtered.invalid || undefined}
-            aria-describedby={filtered.invalid ? 'explorer-search-error' : undefined}
-            onChange={(event) => { setSearchText(event.target.value) }}
+            invalid={filtered.invalid}
+            onChange={setSearchText}
+            focusResult={focusResult}
           />
           <label>
             <input
@@ -140,13 +152,26 @@ export default () => {
             正则表达式
           </label>
         </div>
+        <p className="breadcrumb">
+          <span>位置：</span>
+          <Link to="/">根目录</Link>
+          {pathnameSplit.map((value, index) => {
+            const path = `/${pathnameSplit.slice(0, index + 1).join('/')}/`
+            return (
+              <span key={path}>
+                <span className="sep"> / </span>
+                {index === pathnameSplit.length - 1 ? value : <Link to={path}>{value}</Link>}
+              </span>
+            )
+          })}
+        </p>
         {filtered.invalid && (
           <p className="error" id="explorer-search-error">无效的正则表达式，已显示全部结果。</p>
         )}
         {isLoading ? <Loading /> : (
           isError ? <LoadFailed hasButton /> : (
-            <>
-              <p className="meta">共 {rows.length} 项。</p>
+            <div id="explorer-results" ref={results} onKeyDown={moveResult}>
+              <p className="meta" role="status">共 {rows.length} 项。</p>
               {rows.length ?
                 (
                   <DataTable
@@ -161,7 +186,7 @@ export default () => {
                 ) :
                 <p>[ 没有匹配的文件 ]</p>
               }
-            </>
+            </div>
           )
         )}
       </section>
