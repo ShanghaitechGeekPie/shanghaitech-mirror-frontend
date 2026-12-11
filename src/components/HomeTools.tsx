@@ -4,8 +4,8 @@ import QuickDownload from '@/components/QuickDownload'
 import Configuration from '@/components/Configuration'
 
 const toolsData = [
-  { title: '下载系统镜像 / 软件包 / 其他资源', component: <QuickDownload /> },
-  { title: '生成配置文件', component: <Configuration /> }
+  { title: '下载系统镜像 / 软件包 / 其他资源', placeholder: '搜索下载项目或资源', Content: QuickDownload },
+  { title: '生成配置文件', placeholder: '搜索发行版或版本', Content: Configuration }
 ]
 
 export default () => {
@@ -16,14 +16,14 @@ export default () => {
     <>
       <div className="button-row">
         {toolsData.map((tool, index) => (
-          <button key={tool.title} type="button" onClick={() => { setActiveTool(index) }}>
+          <button key={tool.title} type="button" aria-haspopup="dialog" onClick={() => setActiveTool(index)}>
             {tool.title}
           </button>
         ))}
       </div>
       {currentTool && (
-        <Dialog title={currentTool.title} variant="glass" onClose={() => { setActiveTool(null) }}>
-          {currentTool.component}
+        <Dialog title={currentTool.title} placeholder={currentTool.placeholder} onClose={() => setActiveTool(null)}>
+          {query => <currentTool.Content query={query} />}
         </Dialog>
       )}
     </>

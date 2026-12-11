@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  liquid-glass-surfaces@0.1.0-rc.2:
+    hash: 682b7b051d27219830a7a02fc49d3d0c500f32dd0479b6e676af644dfca87a8b
+    path: patches/liquid-glass-surfaces@0.1.0-rc.2.patch
+
 importers:
 
   .:
@@ -13,7 +18,10 @@ importers:
         version: 5.90.16(react@19.2.3)
       liquid-glass-surfaces:
         specifier: 0.1.0-rc.2
-        version: 0.1.0-rc.2(react@19.2.3)
+        version: 0.1.0-rc.2(patch_hash=682b7b051d27219830a7a02fc49d3d0c500f32dd0479b6e676af644dfca87a8b)(react@19.2.3)
+      overlayscrollbars:
+        specifier: 2.17.1
+        version: 2.17.1
       react:
         specifier: ^19.2.1
         version: 19.2.3
@@ -1594,6 +1602,9 @@ packages:
   optionator@0.9.4:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
     engines: {node: '>= 0.8.0'}
+
+  overlayscrollbars@2.17.1:
+    resolution: {integrity: sha512-EVBOsCB/BhvdP4WMLvIej8jHikJtGCxrWRBC8qX8xj3QmvSuY+PJgOr02du9Y2ad9dn9T8c7vp4MiMDQNWT9RQ==}
 
   own-keys@1.0.1:
     resolution: {integrity: sha512-qFOyK5PjiWZd+QQIh+1jhdb9LpxTF0qs7Pm8o5QHYZ0M3vKqSqzsZaEB6oWlxZ+q2sJBMI/Ktgd2N5ZwQoRHfg==}
@@ -3487,7 +3498,7 @@ snapshots:
     dependencies:
       uc.micro: 2.1.0
 
-  liquid-glass-surfaces@0.1.0-rc.2(react@19.2.3):
+  liquid-glass-surfaces@0.1.0-rc.2(patch_hash=682b7b051d27219830a7a02fc49d3d0c500f32dd0479b6e676af644dfca87a8b)(react@19.2.3):
     optionalDependencies:
       react: 19.2.3
 
@@ -3604,6 +3615,8 @@ snapshots:
       prelude-ls: 1.2.1
       type-check: 0.4.0
       word-wrap: 1.2.5
+
+  overlayscrollbars@2.17.1: {}
 
   own-keys@1.0.1:
     dependencies:

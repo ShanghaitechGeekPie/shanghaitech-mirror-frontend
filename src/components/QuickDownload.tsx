@@ -16,76 +16,49 @@ interface QuickDownloadLink {
   link: string
 }
 
-interface QuickDownloadQueryResult {
-  isLoading: boolean
-  isError: boolean
-  data: Record<string, QuickDownloadItem>
-}
-
-export default () => {
+export default function QuickDownload({ query }: { query: string }) {
   const [selection, setSelection] = useState<string>()
-
-  const { isLoading, isError, data } = useQuery({
+  const { isLoading, isError, data } = useQuery<Record<string, QuickDownloadItem>>({
     queryKey: ['quickDownloadData'],
     queryFn: async () => {
       const url = apiUrl(import.meta.env.MIRROR_QUICKDOWNLOAD)
       return fetch(url).then((res) => res.json())
     }
-  }) as QuickDownloadQueryResult
+  })
 
   if (isLoading) return <Loading isInline />
-  if (isError) return <LoadFailed isInline />
+  if (isError || !data) return <LoadFailed isInline />
 
-  const items = Object.keys(data)
-  if (!items.length) return <p>暂无可下载的项目。</p>
+  const projects = Object.entries(data).map(([key, project]) => {
+    const matchesProject = (key + ' ' + project.display).toLowerCase().includes(query)
+    const links = matchesProject ? project.links : project.links.filter(item =>
+      (item.name + ' ' + (item.external || '') + ' ' + item.link).toLowerCase().includes(query))
+    return { key, title: project.display, links, matchesProject }
+  }).filter(project => project.matchesProject || project.links.length > 0)
+  const selected = projects.find(project => project.key === selection) ?? projects[0]
 
-  const selectedKey = selection ?? items[0]
-  const selectedItem = data[selectedKey]
+  if (!selected) return <p className="tool-empty">{query ? '没有匹配的下载项目或资源。' : '暂无可下载的项目。'}</p>
 
   return (
-    <div>
-      <div className="field-row">
-        <label htmlFor="quick-download-select">选择下载项目：</label>
-        <select
-          id="quick-download-select"
-          value={selectedKey}
-          onChange={(event) => { setSelection(event.target.value) }}
-        >
-          {items.map((key) => (
-            <option key={key} value={key}>{data[key].display}</option>
-          ))}
-        </select>
+    <>
+      <div className="tool-controls">
+        <label>下载项目
+          <select value={selected.key} onChange={event => setSelection(event.target.value)}>
+            {projects.map(project => <option key={project.key} value={project.key}>{project.title}</option>)}
+          </select>
+        </label>
       </div>
-      <div className="table-scroll">
-        <table className="plain-table">
-          <thead>
-            <tr>
-              <th scope="col">资源</th>
-              <th scope="col">下载</th>
-            </tr>
-          </thead>
-          <tbody>
-            {selectedItem.links.map((item) => (
-              <tr key={item.link}>
-                <td>
-                  {item.name}
-                  {item.external && <div className="meta">{item.external}</div>}
-                </td>
-                <td>
-                  <a
-                    className="win95-button"
-                    href={mirrorUrl(item.link)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    下载
-                  </a>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      <ul className="tool-list" aria-label="下载资源">
+        {selected.links.map(item => (
+          <li key={item.link}>
+            <a className="tool-row" href={mirrorUrl(item.link)} target="_blank" rel="noopener noreferrer">
+              <span className="tool-row-text">{item.name}{item.external && <small>{item.external}</small>}</span>
+              <span className="tool-row-action">下载</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      {!selected.links.length && <p className="tool-empty">此项目暂无下载资源。</p>}
+    </>
   )
 }

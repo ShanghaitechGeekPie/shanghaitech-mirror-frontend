@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import _distributionsData from '@/assets/metadata/repository.json'
 
 interface DistributionInfo {
@@ -7,92 +7,64 @@ interface DistributionInfo {
   versions: string[]
 }
 
-const debSrcInfoDistributions = ['debian', 'kali', 'ubuntu']
 const distributionsData: Record<string, DistributionInfo> = _distributionsData
+const templates = import.meta.glob<string>('/src/contents/repository/**/*.template', {
+  query: '?raw', import: 'default', eager: true
+})
+const debSrcInfoDistributions = ['debian', 'kali', 'ubuntu']
 
-const metaGlob = Object.entries(import.meta.glob(
-  '@/contents/repository/*.template',
-  { query: '?raw', import: 'default', eager: true }
-))
-
-const seperatedMetaGlob = Object.entries(import.meta.glob(
-  '@/contents/repository/*/*.template',
-  { query: '?raw', import: 'default', eager: true }
-))
-
-export default () => {
-  const [selectedDistribution, setSelectedDistribution] = useState('archlinux')
-  const [allVersions, setAllVersions] = useState(['rolling'])
-  const [selectedVersion, setSelectedVersion] = useState('rolling')
+export default function Configuration({ query }: { query: string }) {
+  const [selection, setSelection] = useState({ distribution: 'archlinux', version: 'rolling' })
   const [enableHTTPS, setEnableHTTPS] = useState(true)
-  const [templateText, setTemplateText] = useState('')
-  const shouldShowDebSrcInfo = debSrcInfoDistributions.includes(selectedDistribution)
+  const distributions = Object.entries(distributionsData).map(([key, info]) => ({
+    key,
+    name: info.name,
+    versions: info.versions.filter(version => (key + ' ' + info.name + ' ' + version).toLowerCase().includes(query))
+  })).filter(info => info.versions.length)
+  const selected = distributions.find(info => info.key === selection.distribution) ?? distributions[0]
+  if (!selected) return <p className="tool-empty">没有匹配的发行版或版本。</p>
 
-  const handleDistribution = (distribution: string) => {
-    setSelectedDistribution(distribution)
-    setAllVersions(distributionsData[distribution].versions)
-    setSelectedVersion(distributionsData[distribution].versions[0])
-  }
-
-  useEffect(() => {
-    const constructTemplate = () => {
-      const { seperated } = distributionsData[selectedDistribution]
-      const templatePath = seperated ?
-        `${selectedDistribution}/${selectedVersion}.template` :
-        `${selectedDistribution}.template`
-
-      const template = (seperated ? seperatedMetaGlob : metaGlob)
-        .find(([key]) => key.endsWith(templatePath))![1] as string
-
-      return template
-        .replace(/{{ PROTOCOL }}/g, enableHTTPS ? 'https' : 'http')
-        .replace(/{{ VERSION }}/g, selectedVersion)
-        .replace(/{{ URL }}/g, import.meta.env.MIRROR_DOMAIN)
-    }
-    setTemplateText(constructTemplate())
-  }, [selectedDistribution, selectedVersion, enableHTTPS])
+  const version = selected.key === selection.distribution && selected.versions.includes(selection.version) ?
+    selection.version : selected.versions[0]
+  const path = distributionsData[selected.key].seperated ? selected.key + '/' + version : selected.key
+  const content = templates['/src/contents/repository/' + path + '.template']
+    .replaceAll('{{ PROTOCOL }}', enableHTTPS ? 'https' : 'http')
+    .replaceAll('{{ VERSION }}', version)
+    .replaceAll('{{ URL }}', import.meta.env.MIRROR_DOMAIN)
 
   return (
-    <div>
-      <div className="field-row">
-        <label htmlFor="configuration-distribution">发行版：</label>
-        <select
-          id="configuration-distribution"
-          value={selectedDistribution}
-          onChange={(event) => { handleDistribution(event.target.value) }}
-        >
-          {Object.keys(distributionsData).map((distribution) => (
-            <option key={distribution} value={distribution}>
-              {distributionsData[distribution].name}
-            </option>
-          ))}
-        </select>
-        <label htmlFor="configuration-version">版本：</label>
-        <select
-          id="configuration-version"
-          value={selectedVersion}
-          onChange={(event) => { setSelectedVersion(event.target.value) }}
-        >
-          {allVersions.map((version) => (
-            <option key={version} value={version}>{version}</option>
-          ))}
-        </select>
-        <label>
-          <input
-            type="checkbox"
-            checked={enableHTTPS}
-            onChange={(event) => { setEnableHTTPS(event.target.checked) }}
-          />
-          HTTPS
-        </label>
-      </div>
-      {shouldShowDebSrcInfo && (
-        <p className="note">
-          <span className="error">[注意]</span> 源码库默认被禁用以提高同步速度，您可以取消注释以启用之！
-        </p>
-      )}
-      <p><strong>配置内容：</strong></p>
-      <pre className="code-block"><code>{templateText}</code></pre>
-    </div>
+    <ul className="tool-list" aria-label="发行版">
+      {distributions.map(info => (
+        <li key={info.key}>
+          <label className="tool-row tool-distribution">
+            <input type="radio" name="tool-distribution" value={info.key} checked={selected.key === info.key}
+              onChange={() => setSelection({ distribution: info.key, version: info.versions[0] })} />
+            <span>{info.name}</span>
+            {selected.key === info.key && <span className="tool-check" aria-hidden="true" />}
+          </label>
+          {selected.key === info.key && (
+            <div className="tool-config-detail">
+              <div className="tool-controls">
+                <label>版本
+                  <select value={version} onChange={event => {
+                    setSelection({ distribution: info.key, version: event.target.value })
+                  }}>
+                    {info.versions.map(name => <option key={name}>{name}</option>)}
+                  </select>
+                </label>
+                <label className="tool-https">
+                  <input type="checkbox" checked={enableHTTPS}
+                    onChange={event => setEnableHTTPS(event.target.checked)} /> HTTPS
+                </label>
+              </div>
+              <pre className="tool-config" aria-label="配置内容"><code>{content}</code></pre>
+              {debSrcInfoDistributions.includes(info.key) && (
+                <p className="tool-note">源码库默认被禁用以提高同步速度，您可以取消注释以启用之！</p>
+              )}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }

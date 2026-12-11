@@ -15,7 +15,7 @@ export class SearchField {
     const style = document.createElement('style')
     style.textContent = fieldStyles
     this.element.innerHTML = `
-      <img draggable="false" src="/fonts/sf-magnifyingglass.svg" alt="" aria-hidden="true">
+      <img draggable="false" src="/icons/sf-magnifyingglass.svg" alt="" aria-hidden="true">
       <div id="field">
         <input type="search" dir="ltr">
         <span id="plain" aria-hidden="true"></span><span id="caret" aria-hidden="true" hidden></span>
